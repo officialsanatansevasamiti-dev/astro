@@ -1,0 +1,8 @@
+{
+  "name": "DG Vedic Engine",
+  "description": "Independent Vedic astronomy, Panchang, Ghati-Pala, Lagna, Muhurta, and ephemeris calculation platform developed by DG Developers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
