@@ -63,6 +63,14 @@ import {
   computeLagnaAt,
   computeSunriseLagna,
 } from './src/engine/vedic/lagna.ts';
+import { computeNatalChart } from './src/engine/kundli/navagrahaKundli.ts';
+import { computeShodashvarga } from './src/engine/kundli/shodashvarga.ts';
+import { computeAshtakavargaSystem } from './src/engine/kundli/ashtakavarga.ts';
+import { computeShadbala } from './src/engine/kundli/shadbala.ts';
+import { computeVimshottari, computeJaiminiKarakas } from './src/engine/kundli/dasha.ts';
+import { detectNatalYogas } from './src/engine/kundli/yogaEngine.ts';
+import { computeSadeSati } from './src/engine/kundli/sadeSati.ts';
+import { generateKundliReport } from './src/engine/kundli/reportGenerator.ts';
 import {
   getDailyPanchang,
   getMomentStatus,
@@ -729,6 +737,173 @@ async function createServer() {
     };
     apiKeys.push(entry);
     sendApi(res, { entry, secretOnce: rawKey });
+  });
+
+  const kundliStore = new Map<string, any>();
+
+  api.post('/kundli/create', (req, res) => {
+    const body = req.body || {};
+    const dateStr = typeof body.date === 'string' ? body.date : '2000-01-01';
+    const timeStr = typeof body.time === 'string' ? body.time : '12:00:00';
+    const tz = typeof body.timeZone === 'string' ? body.timeZone : 'Asia/Kolkata';
+    const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim() : 'Native';
+    const lat = Number(body.latitudeDeg ?? 23.1765);
+    const lon = Number(body.longitudeDeg ?? 75.7885);
+    const elev = Number(body.elevationMeters ?? 491);
+    const locName = typeof body.locationName === 'string' ? body.locationName : 'Ujjain';
+    const ayan = body.ayanamshaId ?? 'LAHIRI';
+
+    const birthInput = {
+      name,
+      gender: body.gender,
+      date: dateStr,
+      time: timeStr,
+      timeZone: tz,
+      latitudeDeg: lat,
+      longitudeDeg: lon,
+      elevationMeters: elev,
+      locationName: locName,
+      ayanamshaId: ayan,
+    };
+
+    const dateObj = localDateTimeToUtcDate(dateStr, timeStr, tz);
+    const natal = computeNatalChart(dateObj, birthInput);
+    const shodashvarga = computeShodashvarga(natal.planets, natal.lagna.siderealAscendantDeg);
+    const ashtakavarga = computeAshtakavargaSystem(natal.planets, natal.lagna.currentRashi.number);
+    const shadbala = computeShadbala(natal.planets);
+    const moonPl = natal.planets.find((p) => p.key === 'chandra');
+    const vimshottari = computeVimshottari(dateStr, moonPl?.nakshatra.number ?? 1, moonPl?.degreeInRashi ?? 0);
+    const jaiminiKarakas = computeJaiminiKarakas(natal.planets);
+    const yogas = detectNatalYogas(natal.planets);
+    const sadeSati = computeSadeSati(moonPl?.rashi.number ?? 1, 10);
+    const kundliId = `k_${crypto.randomUUID().slice(0, 10)}`;
+
+    const fullPackage = {
+      kundliId,
+      input: birthInput,
+      createdAt: new Date().toISOString(),
+      natal,
+      shodashvarga,
+      ashtakavarga,
+      shadbala,
+      vimshottari,
+      jaiminiKarakas,
+      yogas,
+      sadeSati,
+    };
+
+    kundliStore.set(kundliId, fullPackage);
+    sendApi(res, { kundliId, summary: { name, date: dateStr, lagna: natal.lagna.currentRashi.sanskrit, moonRashi: moonPl?.rashi.sanskrit } });
+  });
+
+  api.get('/kundli/:id', (req, res) => {
+    const item = kundliStore.get(req.params.id);
+    if (!item) {
+      res.status(404).json({ error: 'Kundli not found.' });
+      return;
+    }
+    sendApi(res, item);
+  });
+
+  api.get('/kundli/:id/birth-details', (req, res) => {
+    const item = kundliStore.get(req.params.id);
+    if (!item) {
+      res.status(404).json({ error: 'Kundli not found.' });
+      return;
+    }
+    sendApi(res, item.input);
+  });
+
+  api.get('/kundli/:id/lagna', (req, res) => {
+    const item = kundliStore.get(req.params.id);
+    if (!item) {
+      res.status(404).json({ error: 'Kundli not found.' });
+      return;
+    }
+    sendApi(res, { lagna: item.natal.lagna, bhavaCusps: item.natal.bhavaCusps });
+  });
+
+  api.get('/kundli/:id/planets', (req, res) => {
+    const item = kundliStore.get(req.params.id);
+    if (!item) {
+      res.status(404).json({ error: 'Kundli not found.' });
+      return;
+    }
+    sendApi(res, item.natal.planets);
+  });
+
+  api.get('/kundli/:id/shodashvarga', (req, res) => {
+    const item = kundliStore.get(req.params.id);
+    if (!item) {
+      res.status(404).json({ error: 'Kundli not found.' });
+      return;
+    }
+    sendApi(res, item.shodashvarga);
+  });
+
+  api.get('/kundli/:id/ashtakavarga', (req, res) => {
+    const item = kundliStore.get(req.params.id);
+    if (!item) {
+      res.status(404).json({ error: 'Kundli not found.' });
+      return;
+    }
+    sendApi(res, item.ashtakavarga);
+  });
+
+  api.get('/kundli/:id/shadbala', (req, res) => {
+    const item = kundliStore.get(req.params.id);
+    if (!item) {
+      res.status(404).json({ error: 'Kundli not found.' });
+      return;
+    }
+    sendApi(res, item.shadbala);
+  });
+
+  api.get('/kundli/:id/yogas', (req, res) => {
+    const item = kundliStore.get(req.params.id);
+    if (!item) {
+      res.status(404).json({ error: 'Kundli not found.' });
+      return;
+    }
+    sendApi(res, item.yogas);
+  });
+
+  api.get('/kundli/:id/vimshottari', (req, res) => {
+    const item = kundliStore.get(req.params.id);
+    if (!item) {
+      res.status(404).json({ error: 'Kundli not found.' });
+      return;
+    }
+    sendApi(res, item.vimshottari);
+  });
+
+  api.get('/kundli/:id/sade-sati', (req, res) => {
+    const item = kundliStore.get(req.params.id);
+    if (!item) {
+      res.status(404).json({ error: 'Kundli not found.' });
+      return;
+    }
+    sendApi(res, item.sadeSati);
+  });
+
+  api.get('/kundli/:id/report', (req, res) => {
+    const item = kundliStore.get(req.params.id);
+    if (!item) {
+      res.status(404).json({ error: 'Kundli not found.' });
+      return;
+    }
+    const report = generateKundliReport(
+      item.kundliId,
+      item.input,
+      item.natal.planets,
+      item.natal.bhavaCusps,
+      item.shodashvarga,
+      item.ashtakavarga,
+      item.shadbala,
+      item.yogas,
+      item.sadeSati
+    );
+    sendApi(res, report);
   });
 
   app.use('/api/v1', api);

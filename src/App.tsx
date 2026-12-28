@@ -9,13 +9,14 @@ import { DailyMonthlyView } from './components/DailyMonthlyView.tsx';
 import { EphemerisLagnaView } from './components/EphemerisLagnaView.tsx';
 import { GeoRulesView } from './components/GeoRulesView.tsx';
 import { LiveMomentView, type MomentStatusPayload } from './components/LiveMomentView.tsx';
+import KundliView from './components/KundliView.tsx';
 import { INDIA_GEO_DATABASE, type GeoLocation } from './engine/data/indiaGeo.ts';
 import { TRADITION_PROFILES, type TraditionProfileId } from './engine/muhurta/muhurta.ts';
 import type { GhatiConvention } from './engine/time/ghatiPala.ts';
 import { AYANAMSHA_PROFILES, type AyanamshaId } from './engine/vedic/ayanamsha.ts';
 import type { NodeMode } from './engine/vedic/graha.ts';
 
-type ActiveSection = 'live' | 'panchang' | 'ephemeris' | 'georules' | 'api';
+type ActiveSection = 'live' | 'panchang' | 'ephemeris' | 'georules' | 'api' | 'kundli';
 export type UILang = 'en' | 'hi';
 
 export default function App() {
@@ -136,6 +137,7 @@ export default function App() {
 
   const navItems: Array<{ id: ActiveSection; labelEn: string; labelHi: string }> = [
     { id: 'live', labelEn: 'Live Moment', labelHi: 'वर्तमान क्षण' },
+    { id: 'kundli', labelEn: 'DG Kundli (New)', labelHi: 'डीजी कुंडली (नया)' },
     { id: 'panchang', labelEn: 'Daily & Monthly', labelHi: 'दैनिक व मासिक' },
     { id: 'ephemeris', labelEn: 'Ephemeris & Lagna', labelHi: 'ग्रह व लग्न' },
     { id: 'georules', labelEn: 'Geo & Rules', labelHi: 'स्थान व नियम' },
@@ -295,6 +297,8 @@ export default function App() {
                 selectedDate={selectedDate}
               />
             )}
+
+            {activeSection === 'kundli' && <KundliView lang={lang} />}
           </>
         )}
       </main>
